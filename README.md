@@ -29,7 +29,7 @@
 16. [Under the hood: assembly, ABI, cache, optimizer, UB](#16-under-the-hood)
 17. [Data Structures & Algorithms with C++](#17-dsa-with-c)
 18. [Becoming an elite C++ / HFT / Quant developer](#18-elite-c--hft--quant-engineering)
-19. [Every keyword — what it does and *why*](#19-every-keyword-what-it-does-and-why)
+19. [Every keyword — what it does and *why*](#19-every-keyword--what-it-does-and-why)
 20. [Pitfalls cheat-sheet, tooling, books & sources](#20-pitfalls-tooling-sources)
 
 ---
@@ -180,6 +180,7 @@ int main() {
 int a = -1; unsigned b = 1;
 if (a < b) { /* NOT taken! a is converted to unsigned: 4294967295 < 1 is false */ }
 ```
+
 Rule: mixing signed and unsigned converts to unsigned. Avoid it (use `std::ssize()` `[C++20]` or cast deliberately). Compile with `-Wall -Wextra -Wconversion`.
 
 ### 3.2 Variables, initialization
@@ -192,6 +193,7 @@ int d{};         // value-init: zero
 int e;           // UNINITIALIZED local: garbage (reading it = UB)
 // int f{3.5};   // ERROR: narrowing double->int refused. int g = 3.5; silently truncates to 3.
 ```
+
 *Why braces?* They are the one syntax that works everywhere and refuses lossy conversions. (Caveat: `std::vector<int> v{3, 5}` means two elements `3,5`, not "3 elements of 5".)
 
 ### 3.3 `const`, `constexpr`, `auto`, `decltype`
@@ -316,6 +318,7 @@ void print(int);  void print(double);  void print(const char*);   // overloads d
 // return type alone cannot distinguish overloads
 void log(std::string msg, int level = 1);   // defaults only from the right: (a, b=1, c) is illegal
 ```
+
 * Overload resolution order: exact match → promotion → conversion → user conversion. `print('a')` picks `int` (char promotes to int).
 * `inline` = *linker permission* to have the definition in many TUs. Whether the compiler actually inlines the call is the optimizer's decision (loops, recursion etc. no longer reliably block it; the compiler inlines/refuses regardless of the keyword). `__attribute__((always_inline))` / `[[gnu::always_inline]]` and `__attribute__((noinline))` force it.
 * `noexcept`: promises no exception escapes. Enables optimizations and lets `std::vector` *move* instead of *copy* elements on growth. A throw from a `noexcept` function calls `std::terminate`.
@@ -334,9 +337,11 @@ fp(4);                           // 8
 using Op = int(*)(int);          // alias makes it readable
 std::function<int(int)> f = [](int x){ return x+1; };   // holds ANY callable; type-erased, may heap-allocate, slower
 ```
+
 In hot code prefer templates (`template<class F> void run(F f)`) or lambdas passed by template — they inline; `std::function` can't be inlined easily.
 
 ---
+
 ## 5. Memory Model (Under the Hood)
 
 ### 5.1 Process layout
@@ -365,6 +370,7 @@ In hot code prefer templates (`template<class F> void run(F f)`) or lambdas pass
                 │  TEXT  (machine code)    │  read + execute only
   low addresses └──────────────────────────┘
 ```
+
 (Exact layout is OS/ABI-specific; the heap may also use `mmap` regions. The picture is the standard mental model.)
 
 ### 5.2 The stack, frame by frame
@@ -374,12 +380,14 @@ void second() { int yours = 42; char c = 'd'; }
 void first()  { int mine = 17; second(); }
 int  main()   { first(); }
 ```
+
 ```
  call main ─► frame[main]
  call first ─► frame[main][first: mine=17, return addr → main]
  call second ─► frame[main][first][second: yours=42, c='d', return addr → first]   ← top (stack pointer)
  return ─► pop second (just moves the stack pointer; memory is not erased!)
 ```
+
 * Allocation = `sp -= size` (one CPU instruction). Free = `sp += size`. That is why the stack is *so* fast and cache-friendly.
 * Stack is small (commonly 1–8 MB per thread). Big arrays belong on the heap (`std::vector`).
 * **Stack overflow** = too-deep recursion or giant locals → SIGSEGV.
@@ -405,6 +413,7 @@ struct A { char c; int i; char d; };   // sizeof == 12 : c(1)+pad(3)+i(4)+d(1)+p
 struct B { int i; char c; char d; };   // sizeof == 8  : i(4)+c(1)+d(1)+pad(2)
 static_assert(sizeof(A) == 12 && sizeof(B) == 8);   // typical on x86-64
 ```
+
 Rule of thumb: order members from largest to smallest. Query with `sizeof`, `alignof`; force with `alignas(64)` (cache-line alignment, used in HFT to avoid false sharing — §15). An **empty class has size ≥ 1** because two distinct objects must have distinct addresses.
 
 ### 5.5 Undefined behaviour — the compiler's "contract"
@@ -426,11 +435,13 @@ int* p = &x;       // p holds the ADDRESS of x      (&x : "address-of")
 *p = 20;           // go to that address and write  (*p : "dereference")
 std::cout << x;    // 20
 ```
+
 ```
   name   address    content
    x     0x1000      20   ◄───┐
    p     0x1008     0x1000 ───┘      sizeof(p) = 8 on 64-bit
 ```
+
 The `*` in a declaration means "pointer to"; the `*` in an expression means "the thing pointed to". Same symbol, two jobs.
 
 ### 6.1 Reading declarations (right-to-left, spiral)
@@ -457,6 +468,7 @@ int const* p1b;       // identical to above
 int* const p2 = &x;   // const pointer to int  : can write *p2, can't repoint p2
 const int* const p3 = &x;   // neither
 ```
+
 Trick: **whatever is to the left of `const` is what's constant** (if nothing's to the left, it's the thing to the right). `const` after the `*` protects the pointer; before protects the pointee.
 
 ### 6.3 `nullptr`, null checks, dangling, wild
@@ -469,6 +481,7 @@ Trick: **whatever is to the left of `const` is what's constant** (if nothing's t
 int* bad() { int local = 5; return &local; }   // local dies at '}' → returned pointer dangles (UB to use)
 int* q = new int(1); delete q;  // q now dangles; *q is UB.  Habit: q = nullptr; or better: don't use raw new
 ```
+
 * Dereferencing `nullptr` is UB (usually a crash — but not guaranteed).
 * **`void*`**: a pointer with no type; can't be dereferenced or incremented; must be `static_cast` back to the real type. C++ code rarely needs it (templates, `std::any`, C APIs).
 
@@ -483,6 +496,7 @@ int* p = a;          // array name "decays" to &a[0]
 p++;                 // now points to a[1] (address grows by 4)
 long d = &a[3] - &a[0];   // 3 (pointer difference counts ELEMENTS)
 ```
+
 Only pointers into the same array (or one-past-the-end) may be compared/subtracted/formed. **Array decay:** in most expressions and when passed to functions, an array turns into a pointer to its first element and the size is lost — `sizeof(arr)` inside a function taking `int arr[]` is `sizeof(int*)`!
 
 ```cpp
@@ -490,6 +504,7 @@ void f(int arr[]) { sizeof(arr);  /* 8: it's really int* */ }
 void g(int (&arr)[4]) { sizeof(arr); /* 16: reference keeps the size */ }
 template <size_t N> void h(int (&a)[N]) { /* N deduced */ }
 ```
+
 `&a` has type `int(*)[4]` (pointer to the *whole array*): `&a + 1` jumps 16 bytes, `a + 1` jumps 4. Prefer `std::array`, `std::vector`, `std::span` `[C++20]`.
 
 ### 6.5 References
@@ -503,6 +518,7 @@ r = 5;           // x == 5
 int y = 9;
 r = y;           // does NOT rebind! It assigns: x == 9
 ```
+
 | | Pointer | Reference |
 |---|---|---|
 | can be null | yes | no (must bind to a valid object) |
@@ -529,6 +545,7 @@ int S::* pm = &S::v;           // pointer to data member
 int (S::* pf)() const = &S::get;
 S s{7}; (s.*pf)();  s.*pm;     // 7
 ```
+
 Rarely needed; `std::function`, lambdas, `std::invoke` and `std::mem_fn` are friendlier.
 
 ### 6.7 `this`
@@ -550,6 +567,7 @@ int a[5] = {1,2,3};              // {1,2,3,0,0}; size fixed at compile time; no 
 std::array<int,5> b{1,2,3};      // same layout, but knows its size, copies by value, has .at(), .size(), iterators
 std::vector<int> v{1,2,3};       // heap buffer, grows
 ```
+
 `a[10]` on a 5-element array is **UB** (may read garbage, may crash, may corrupt neighbours — a *buffer overflow*, a classic security hole). `.at(i)` throws `std::out_of_range` instead.
 
 2-D: `int g[3][4];` is 3 rows of 4 contiguous ints (row-major). For dynamic grids use one `std::vector<int>` of size `R*C` and index `i*C + j` (cache-friendly), not `vector<vector<int>>` (rows scattered).
@@ -565,6 +583,7 @@ s = "other";             // fine: only the pointer changes
 char t[] = "GfG";        // t is a modifiable COPY of the literal
 t[0] = 'g';              // OK
 ```
+
 `strlen`, `strcpy`, `strcmp` in `<cstring>` rely on the `'\0'`; missing terminator ⇒ buffer overrun. Prefer `std::string`.
 
 ### 7.3 `std::string` (it manages memory for you)
@@ -584,16 +603,19 @@ std::to_string(42);  std::stoi("42");  std::stod("3.5");   // conversions (stoi 
 s.c_str();                     // const char* (null-terminated) for C APIs
 s.starts_with("he");  s.ends_with("ld"); s.contains("or");  // [C++20] / contains [C++23]
 ```
+
 Other members worth knowing: `empty, clear, capacity, reserve, shrink_to_fit, resize, assign, append, rfind, find_first_of, find_last_of, find_first_not_of, copy, swap, begin/end/rbegin/rend, data`.
 
 **Small String Optimization (SSO):** short strings (≈15 chars on libstdc++, 22 on libc++) live *inside* the string object — no heap allocation. Longer ones allocate. Hence `std::string` of a short key is very cheap.
 
 `std::stringstream` (`<sstream>`) treats a string as a stream:
+
 ```cpp
 std::istringstream in("10 20 30");  int n, sum = 0;
 while (in >> n) sum += n;             // 60 — also the easiest way to split on whitespace
 std::ostringstream out; out << "x=" << 5 << ',' << 2.5;  out.str();   // "x=5,2.5"
 ```
+
 `std::getline(std::cin, line)` reads a full line; `std::getline(in, tok, ',')` splits on a delimiter.
 
 ### 7.4 `std::string_view` `[C++17]` and `std::span` `[C++20]`
@@ -606,10 +628,12 @@ greet("Ann");                      // no temporary std::string
 std::string s = "abc def";
 std::string_view w{s.data() + 4, 3};   // "def" (no copy)
 ```
+
 **Danger:** the view doesn't own the data. `std::string_view v = std::string("tmp");` dangles at the semicolon. Also not guaranteed null-terminated (don't pass `.data()` to C functions blindly).
 `std::span<T>` is the same idea for any contiguous range: `void f(std::span<const int> xs)` accepts arrays, `vector`, `std::array`.
 
 ---
+
 ## 8. Classes & OOP
 
 A **class** is a blueprint; an **object** is an instance occupying memory. Defining a class allocates nothing; creating an object does. Data members are per-object; **member functions exist once** (shared code) and receive `this` to know which object to work on.
@@ -626,6 +650,7 @@ private:                                  // implementation: hidden
     double balance_;
 };
 ```
+
 * **Access:** `public` (everyone), `protected` (class + derived), `private` (class + friends). *Why hide data?* So you can enforce invariants (e.g. balance ≥ 0) in one place and change internals without breaking users — **encapsulation**.
 * **Member-initializer list** runs *before* the body and initializes members directly (not "default-construct then assign"). Required for `const` members, reference members and members/bases without default constructors. Members initialize in **declaration order**, not the list order.
 * **`const` member function:** `this` is `const T*`; callable on const objects. Mark every getter `const`. `mutable` members (caches, mutexes) may change inside const functions.
@@ -670,12 +695,14 @@ public:
 ```
 
 **Shallow vs deep copy**
+
 ```
  shallow (default, raw ptr):     deep (your copy ctor):
   a.p ─┐                          a.p ──► [1,2,3]
        ├──► [1,2,3]               b.p ──► [1,2,3]   (separate block)
   b.p ─┘   ⚠ double delete
 ```
+
 `=default` / `=delete`: `Widget(const Widget&) = delete;` makes a type non-copyable (e.g. `unique_ptr`, `std::mutex`, `std::thread`).
 
 **Delegating & inheriting constructors** `[C++11]`: `Account() : Account("anon") {}`; `using Base::Base;`.
@@ -695,6 +722,7 @@ Widget make() { return Widget{}; }      // [C++17] prvalue: NO copy/move happens
 Widget w = make();                       // object is built directly in w's storage
 Widget make2() { Widget x; ... return x; }   // NRVO: allowed (not guaranteed); otherwise implicit MOVE
 ```
+
 Therefore **don't `return std::move(local);`** — it blocks NRVO and is slower. Just `return local;`.
 
 ### 8.4 `static` members
@@ -707,6 +735,7 @@ public:
   static int issued() { return next_; }   // no `this`; call as Id::issued()
 };
 ```
+
 `static` members belong to the class, not to any object; static member functions can't touch non-static members. (Unrelated meanings of `static`: local static variable = persists; namespace-scope static = internal linkage.)
 
 ### 8.5 `friend`, nested/local classes, `union`
@@ -771,6 +800,7 @@ If a class has ≥1 virtual function, the compiler creates **one vtable per clas
  └──────────────┘                         └────────────────────────────┘
  s->area()  compiles to:   load vptr; load vtable[1]; indirect call      ("virtual dispatch")
 ```
+
 Costs: +8 bytes per object, one extra pointer chase and an *indirect branch* (can't usually inline; can mispredict). Cost is small normally, **significant in tight loops/HFT** → use templates/CRTP (§13) or `final`/devirtualization when the type is known.
 
 Rules & gotchas:
@@ -803,6 +833,7 @@ Rules & gotchas:
 Shape* s = get();
 if (auto* c = dynamic_cast<Circle*>(s)) c->radius();   // only if it really is a Circle
 ```
+
 `typeid(*s).name()` / `typeid(a)==typeid(b)` give RTTI type info (needs polymorphic type). `-fno-rtti` removes it (some low-latency shops do).
 
 ### 9.4 Multiple & virtual inheritance (the diamond)
@@ -821,6 +852,7 @@ struct Bear    : virtual ZooAnimal {};
 struct Raccoon : virtual ZooAnimal {};
 struct Panda   : Bear, Raccoon {};      // exactly one ZooAnimal; the *most derived* class constructs it
 ```
+
 Cost: extra indirection (virtual-base pointer), more complex construction. Keep hierarchies shallow; prefer interfaces (pure abstract classes, no data) for multiple inheritance.
 
 ### 9.5 Object layout in a derived class
@@ -847,6 +879,7 @@ struct Vec2 {
 };
 std::ostream& operator<<(std::ostream& os, const Vec2& v) { return os << '(' << v.x << ',' << v.y << ')'; }
 ```
+
 * `operator()` makes **function objects** (functors): `struct Less{ bool operator()(int a,int b)const{return a<b;} };` — what the STL calls everywhere.
 * Prefix `T& operator++()`; postfix `T operator++(int)` (dummy int).
 * Assignment `=`, `[]`, `()`, `->` **must** be members.
@@ -864,6 +897,7 @@ catch (const std::invalid_argument& e) { std::cerr << e.what(); }   // catch by 
 catch (const std::exception& e)         { ... }                      // base catches derived; order specific → general
 catch (...)                             { throw; }                    // anything; `throw;` rethrows the same exception
 ```
+
 **What happens at `throw` — stack unwinding:** control jumps up the call stack to the nearest matching `catch`; every fully-constructed local in the frames passed is **destroyed (destructors run)** on the way. This is why RAII makes exception-safe code easy.
 
 Standard hierarchy: `std::exception` → `logic_error` (`invalid_argument`, `out_of_range`, `domain_error`, `length_error`), `runtime_error` (`range_error`, `overflow_error`, `underflow_error`), `bad_alloc`, `bad_cast`, `bad_optional_access`, …
@@ -886,9 +920,11 @@ public:
 };
 { File f("data.txt"); work(f); }   // closed automatically, even if work() throws
 ```
+
 Standard RAII types: `std::unique_ptr`, `std::shared_ptr`, `std::vector`/`std::string` (memory), `std::lock_guard`/`std::scoped_lock`/`std::unique_lock` (mutexes), `std::fstream` (files), `std::jthread` (threads). Ad-hoc cleanup: write a small scope-guard or use `std::unique_ptr` with a custom deleter.
 
 ---
+
 ## 11. Modern C++
 
 ### 11.1 Value categories — lvalue vs rvalue (the key to move semantics)
@@ -916,10 +952,12 @@ std::vector<int> a(1'000'000);
 std::vector<int> b = a;              // COPY: allocates 1M ints, copies them
 std::vector<int> c = std::move(a);   // MOVE: copies 3 pointers; a is now valid-but-unspecified (empty in practice)
 ```
+
 ```
  before move:  a.ptr ──► [ ...1M ints... ]        after:  a.ptr = nullptr
                                                           c.ptr ──► [ ...1M ints... ]
 ```
+
 * **`std::move(x)` does NOT move anything.** It is just `static_cast<T&&>(x)` — a *permission slip* saying "treat x as an rvalue". The actual stealing is done by the move constructor/assignment that then gets selected.
 * After a move the source must be destructible and assignable; don't use its value.
 * Moving a `const` object silently *copies* (can't steal from const). Moving primitives = copying.
@@ -940,6 +978,7 @@ int i = 1;
 wrapper(i);    // T = int&  → arg is int&   → target(int&)
 wrapper(2);    // T = int   → arg is int&&  → target(int&&)
 ```
+
 Why `std::forward`? Inside `wrapper`, `arg` has a name, so it's an lvalue; forwarding restores its original category. Used by `std::make_unique`, `emplace_back`, `std::thread`, `std::function`, …
 
 **Reference collapsing** (what makes it work): `T& &`→`T&`, `T& &&`→`T&`, `T&& &`→`T&`, `T&& &&`→`T&&`. *Only an rvalue-ref of an rvalue-ref stays an rvalue-ref.*
@@ -953,11 +992,13 @@ Exact-type rule: `void f(std::vector<int>&&)` is **not** universal (not a deduce
 * `decltype(auto)` `[C++14]` keeps exact type incl. references (use for perfect-return wrappers).
 * Beware proxies: `auto b = vec_of_bool[0];` yields `std::vector<bool>::reference`, not `bool`.
 * **Structured bindings** `[C++17]`:
+
 ```cpp
 std::map<std::string,int> m{{"a",1}};
 for (const auto& [key, val] : m) std::cout << key << '=' << val << '\n';
 auto [it, inserted] = m.insert({"b", 2});
 ```
+
 * **CTAD** `[C++17]`: `std::pair p{1, 2.5};  std::vector v{1,2,3};` (template args deduced from constructors).
 
 ### 11.5 Lambdas
@@ -972,6 +1013,7 @@ auto gen = [](auto a, auto b) { return a + b; };    // generic lambda [C++14]
 auto mv  = [p = std::move(ptr)]() { ... };          // init-capture / move-capture [C++14]
 std::sort(v.begin(), v.end(), [](int a, int b){ return a > b; });
 ```
+
 Under the hood a lambda is an **unnamed class with `operator()`**; the capture list becomes its data members. `[](...)` with no captures converts to a plain function pointer. Lambdas are `const` by default; `mutable` allows modifying captured copies. `[this]` captures the object pointer; `[*this]` `[C++17]` copies the object. Each lambda has its own unique type — store with `auto` or `std::function`. `constexpr` lambdas `[C++17]`; template lambdas `[]<class T>(T x){}` `[C++20]`.
 
 ### 11.6 Other modern features you must know
@@ -1002,6 +1044,7 @@ std::variant<int, std::string> var = "hi";            // type-safe union
 std::visit([](auto&& x){ std::cout << x; }, var);     // pattern-match on active type
 std::get<std::string>(var);                           // throws bad_variant_access if wrong
 ```
+
 ```cpp
 // fold expression [C++17] + variadic template [C++11]
 template <class... Ts> auto sum(Ts... xs) { return (xs + ...); }   // sum(1,2,3) == 6
@@ -1024,6 +1067,7 @@ p.reset();  p.release();                        // reset: delete now; release: g
 auto arr = std::make_unique<int[]>(10);         // array form: arr[3]
 std::unique_ptr<FILE, decltype(&fclose)> f{fopen("x","r"), &fclose};   // custom deleter
 ```
+
 * Same size as a raw pointer (with a stateless deleter) and same speed; this is your **default** smart pointer.
 * Returning `unique_ptr` from a factory function is the idiom: `std::unique_ptr<Shape> make(...)`; it converts to `shared_ptr` if needed.
 * Pass as: `T*`/`T&` to *use*; `std::unique_ptr<T>` by value to *transfer ownership*.
@@ -1036,6 +1080,7 @@ auto b = a;                              // copy: use_count() == 2
 b.reset();                               // use_count() == 1; last owner destroys the object
 a.use_count();
 ```
+
 📖 Effective Modern C++ Item 19 — a `shared_ptr` is **two pointers**: one to the object, one to a heap **control block** that holds the strong count, the weak count and (optionally) a custom deleter/allocator:
 
 ![shared_ptr and its control block (Effective Modern C++, Item 19)](images/shared_ptr_control_block.png)
@@ -1052,6 +1097,7 @@ std::weak_ptr<Node> parent;               // breaks cycles; doesn't keep the obj
 if (auto sp = parent.lock()) sp->hello(); // lock(): get a shared_ptr if object still alive, else null
 parent.expired();
 ```
+
 Use for caches, observers, parent back-pointers.
 
 ### 12.4 Which one?
@@ -1065,9 +1111,11 @@ flowchart TD
   H --> W{"Back-pointer / cycle /<br/>cache?"}
   W -->|Yes| WP[std::weak_ptr]
 ```
+
 Don't reach for `shared_ptr` just "to be safe": it hides ownership design, adds atomic overhead, and causes non-deterministic destruction. In HFT you'll often avoid heap allocation altogether (pre-allocated pools/arrays).
 
 ---
+
 ## 13. Templates & Generic Programming
 
 A **template** is a recipe the compiler uses to *generate* real functions/classes (**instantiation**) for each set of type arguments — at compile time, with no run-time cost. One template, many specialized, fully optimized versions.
@@ -1081,6 +1129,7 @@ max_of(2.5, 1.5);      // max_of<double>
 max_of<long>(3, 7L);   // explicit
 // max_of(3, 2.5);     // ERROR: T deduced as int AND double — conflict
 ```
+
 Because the compiler needs the full definition to instantiate, **template definitions go in headers**. Errors appear at instantiation and can be long — **concepts** (below) fix that.
 
 ### 13.1 Class templates, non-type parameters, aliases
@@ -1097,6 +1146,7 @@ StaticStack<int, 64> s;          // N is a compile-time constant; the array live
 template <class T> using Vec = std::vector<T>;     // alias template
 template <auto V> struct Const { static constexpr auto value = V; };   // auto non-type param [C++17]
 ```
+
 Members of a class template are only instantiated if used (lazy). Dependent names need `typename` (`typename T::value_type x;`) and `template` (`obj.template get<0>()`) disambiguators.
 
 ### 13.2 Specialization
@@ -1106,6 +1156,7 @@ template <class T> struct Printer { static void p(const T& v){ std::cout << v; }
 template <> struct Printer<bool>  { static void p(bool v){ std::cout << (v?"yes":"no"); } };   // full specialization
 template <class T> struct Printer<T*> { static void p(T* v){ std::cout << "ptr"; } };    // partial (classes only)
 ```
+
 Functions can't be partially specialized — use overloading, `if constexpr`, or concepts instead. This is how `std::vector<bool>` is a bit-packed special case (and why it surprises).
 
 ### 13.3 Variadic templates & `if constexpr`
@@ -1118,6 +1169,7 @@ void print(const T& first, const Rest&... rest) {
 }
 print(1, "two", 3.0);      // 1 two 3
 ```
+
 `if constexpr` replaces many SFINAE tricks: the discarded branch isn't even type-checked for the chosen instantiation.
 
 ### 13.4 SFINAE → Concepts `[C++20]`
@@ -1136,6 +1188,7 @@ template <class T>
 concept HasSize = requires(const T& t) { { t.size() } -> std::convertible_to<std::size_t>; };
 // twice("hi");   // clear error: constraints not satisfied (const char* is not a Number)
 ```
+
 Standard concepts live in `<concepts>` (`same_as, integral, floating_point, convertible_to, derived_from, invocable, regular, copyable, movable, totally_ordered, …`) and `<iterator>`/`<ranges>` (`input_iterator, forward_range, random_access_range, …`).
 
 ### 13.5 Type traits (`<type_traits>`) — compile-time questions about types
@@ -1149,6 +1202,7 @@ std::is_trivially_copyable_v<T>     // can memcpy? (important for serialization,
 std::is_nothrow_move_constructible_v<T>
 std::invoke_result_t<F, Args...>
 ```
+
 Families: `is_*` (queries), `add_/remove_*` (transforms: `remove_const`, `add_pointer`, `remove_cv`…), `enable_if`, `conditional`, `common_type`, `underlying_type`. The `_v` suffix gives the value, `_t` the type (`[C++17]`/`[C++14]`).
 
 ### 13.6 `constexpr` — computation at compile time
@@ -1158,6 +1212,7 @@ constexpr int fib(int n) { return n < 2 ? n : fib(n-1) + fib(n-2); }
 constexpr int f10 = fib(10);                       // computed by the compiler = 55
 constexpr std::array<int,5> squares = []{ std::array<int,5> a{}; for(int i=0;i<5;++i) a[i]=i*i; return a; }();
 ```
+
 Use to build lookup tables, validate config (`static_assert`), avoid startup cost. `consteval` forces compile time; `constinit` guarantees static initialization.
 
 ### 13.7 CRTP — static polymorphism without virtual
@@ -1167,6 +1222,7 @@ template <class Derived>
 struct Shape { double area() const { return static_cast<const Derived&>(*this).area_impl(); } };
 struct Square : Shape<Square> { double s; double area_impl() const { return s*s; } };
 ```
+
 The base calls the derived at compile time → inlinable, no vtable, no vptr. Used in high-performance libraries (Eigen, many trading frameworks). With C++23 "deducing this" it gets simpler.
 
 ### 13.8 Other template tools
@@ -1174,6 +1230,7 @@ The base calls the derived at compile time → inlinable, no vtable, no vptr. Us
 `std::tuple`, `std::pair`, `std::apply`, `std::index_sequence`, `std::invoke`, `std::function`, `std::bind` (prefer lambdas), policy-based design, type erasure (`std::function`, `std::any`, `std::move_only_function` `[C++23]`).
 
 ---
+
 ## 14. The STL, Completely
 
 The Standard Template Library = **containers** (hold data) + **iterators** (a uniform way to walk them) + **algorithms** (work on iterator ranges) + **function objects/lambdas** (customize behaviour) + **allocators** (where memory comes from).
@@ -1185,6 +1242,7 @@ flowchart LR
   F["Callables<br/>lambda, functor"] --> A
   AL[Allocators] --> C
 ```
+
 The genius: **algorithms don't know containers; containers don't know algorithms; iterators glue them.** `std::sort` works on `vector`, `deque`, a plain array — anything with random-access iterators.
 
 ### 14.1 Iterators — "generalized pointers"
@@ -1246,6 +1304,7 @@ flowchart TD
   E -->|Yes| DQ[std::deque]
   V -.rarely.-> L["list / forward_list<br/>only for O(1) splice / stable iterators"]
 ```
+
 **Default = `std::vector`.** Contiguous memory = cache-friendly = usually beats "theoretically better" structures (`list`) by a huge margin up to surprisingly large sizes.
 
 ### 14.3 Complexity cheat-sheet
@@ -1301,6 +1360,7 @@ v.resize(10);  v.resize(3, -1); // grow (value-init / fill) or shrink
 v.clear();                      // size=0, capacity unchanged
 std::vector<int>().swap(v);     // or v.shrink_to_fit() — actually release memory
 ```
+
 `std::vector<bool>` is a bit-packed *special* container (proxy references; not a real container of bool) — use `std::vector<char>`/`std::bitset`/`std::deque<bool>` instead when you need real bools.
 2-D access pattern: loop `i` (row) outer, `j` (col) inner for cache-friendly row-major traversal.
 
@@ -1327,6 +1387,7 @@ a.remove(3);  a.unique(); a.reverse(); a.sort();
 ```
 
 ---
+
 ### 14.8 Ordered associative containers: `set`, `map`, `multiset`, `multimap`
 
 Implemented as a **balanced binary search tree (red-black tree)**. Keys are **sorted** (default `std::less<Key>`), unique in `set/map`, duplicates allowed in `multi*`. Iteration order = sorted order. All lookups/inserts/erases O(log n). Keys are `const` inside (you can't change a key in place — erase and re-insert).
@@ -1336,6 +1397,7 @@ Implemented as a **balanced binary search tree (red-black tree)**. Keys are **so
               ┌── 20 ──┐
           ┌─ 10 ─┐   ┌─ 30 ─┐          in-order traversal → 10, 20, 30 …
 ```
+
 ```cpp
 #include <map>
 std::map<std::string, int> age{{"ann", 30}, {"bob", 25}};
@@ -1352,6 +1414,7 @@ age.lower_bound(k); // first element >= k
 age.upper_bound(k); // first element >  k
 age.equal_range(k); // {lower, upper}
 ```
+
 **Full member list (map/set family):** `begin…crend, empty, size, max_size, clear, insert, insert_range` `[C++23]`, `emplace, emplace_hint, erase, swap, extract, merge` `[C++17]` (node handles let you move nodes between containers without copying and even change a key), `count, find, contains, equal_range, lower_bound, upper_bound, key_comp, value_comp`; `map` adds `at, operator[], insert_or_assign, try_emplace`.
 
 * `std::set<T>`: just keys — sorted unique. Great for "ordered unique", predecessor/successor (`lower_bound`), range queries.
@@ -1371,19 +1434,23 @@ A **hash table with separate chaining**: `hash(key) % bucket_count` selects a bu
            [2]─►(k2)
            [3]─►(k7)─►(k1)─►(k5)      load_factor = size / bucket_count ; rehash when > max_load_factor (1.0)
 ```
+
 ```cpp
 std::unordered_map<std::string,int> freq;
 for (auto& w : words) ++freq[w];       // word-count in one line
 freq.reserve(1000);                     // avoid rehashing; rehash(n), bucket_count(), load_factor(), max_load_factor()
 ```
+
 * Average O(1) find/insert/erase; **worst O(n)** (many collisions/adversarial keys). Iteration order is unspecified and changes after rehash.
 * Same API as `map` minus the ordered ops (`lower_bound/upper_bound`), plus `bucket, bucket_size, bucket_count, load_factor, max_load_factor, rehash, reserve, hash_function, key_eq`.
 * **Custom key type** needs `operator==` and a hash:
+
 ```cpp
 struct P { int x, y; bool operator==(const P&) const = default; };
 template<> struct std::hash<P> { size_t operator()(const P& p) const noexcept { return std::hash<int>{}(p.x) * 31 + std::hash<int>{}(p.y); } };
 std::unordered_set<P> s;
 ```
+
 * Cache behaviour: node-based chaining ⇒ pointer chasing. For performance-critical code, people use open-addressing tables (Abseil `flat_hash_map`, Boost `unordered_flat_map`, `robin_hood`) — typically 2–5× faster.
 * `map` vs `unordered_map`: need sorted order / range / predecessor → `map`; pure lookup → `unordered_map`.
 
@@ -1398,6 +1465,7 @@ std::priority_queue<int> mx;                                    // MAX-heap: top
 std::priority_queue<int, std::vector<int>, std::greater<int>> mn;   // MIN-heap
 mx.push(3); mx.top(); mx.pop();                                 // members: empty, size, top, push, emplace, pop, swap
 ```
+
 `pop()` returns `void` (so exception safety works) — read `top()`/`front()` first. A `priority_queue` is a binary heap managed by `std::push_heap`/`pop_heap` on a vector: push/pop O(log n), top O(1), building from n items O(n). `priority_queue` has no decrease-key: push a new entry and skip stale ones (lazy deletion) — standard for Dijkstra.
 `std::priority_queue<pair<int,int>>` compares lexicographically; for custom order pass a lambda type: `auto cmp=[](auto&a,auto&b){return a.w>b.w;}; std::priority_queue<E,std::vector<E>,decltype(cmp)> pq(cmp);`
 
@@ -1425,6 +1493,7 @@ bs.to_ulong(); bs.to_string(); bs[2]; bs & other; bs << 2;     // compile-time s
 6. Store *small objects by value*, not pointers (locality).
 
 ---
+
 ## 14.14 STL Algorithms (`<algorithm>`, `<numeric>`) — the complete map
 
 Pattern: `std::algo(begin, end, [extra args], [predicate/op])`. Pass **iterator pairs**, never containers (except ranges versions in `std::ranges::`). Predicates/comparators are usually lambdas. Mostly **non-modifying** or **in-place**; algorithms never change a container's *size* by themselves (they can't — they only see iterators); use `erase`/`back_inserter` for that.
@@ -1505,6 +1574,7 @@ All O(log n) with random-access iterators. `upper-lower` = count of x. For `set/
 
 ### Permutations
 `next_permutation(b,e)`, `prev_permutation`, `is_permutation` — enumerates all permutations in lexicographic order (sort first to start from the smallest):
+
 ```cpp
 std::sort(a.begin(), a.end());
 do { /* use a */ } while (std::next_permutation(a.begin(), a.end()));
@@ -1538,6 +1608,7 @@ auto r = v | rv::filter([](int x){ return x % 2 == 0; })     // lazy: nothing co
 for (int x : r) std::cout << x << ' ';                       // 4 16 36
 std::ranges::sort(v);  std::ranges::find(v, 3);  std::ranges::max(v);   // take containers directly
 ```
+
 Views: `filter, transform, take, drop, take_while, drop_while, reverse, keys, values, elements, split, join, iota, counted, common, all, zip, enumerate, chunk, slide, stride` (the last six in C++23). `std::ranges::to<std::vector>(r)` `[C++23]` materializes. Views are cheap to copy; they don't own elements; beware dangling when the underlying container dies.
 
 ---
@@ -1585,6 +1656,7 @@ auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::stea
 * Money/prices in HFT are usually **integers** (ticks/fixed-point), not floats.
 
 ---
+
 ## 15. Concurrency & the Memory Model
 
 ### 15.1 Threads, data races, mutexes
@@ -1599,6 +1671,7 @@ void work() { for (int i = 0; i < 100000; ++i) { std::lock_guard<std::mutex> lk(
 int main() { std::thread a(work), b(work); a.join(); b.join();   // join: wait; forgetting join/detach => terminate
              std::cout << counter; }                             // 200000 (always, thanks to the lock)
 ```
+
 | Tool | Purpose |
 |---|---|
 | `std::thread` / `std::jthread` `[C++20]` (auto-joins, supports `stop_token`) | run code concurrently |
@@ -1621,6 +1694,7 @@ std::atomic<int> hits{0};
 hits.fetch_add(1);                // atomic ++, thread-safe
 hits.load(); hits.store(5); hits.exchange(7); hits.compare_exchange_strong(expected, desired);   // CAS
 ```
+
 **Why ordering exists:** CPUs and compilers reorder memory operations for speed. `memory_order` says how much reordering you allow:
 
 | Order | Guarantee | Typical use |
@@ -1637,6 +1711,7 @@ int data; std::atomic<bool> ready{false};
 // thread A:   data = 42;  ready.store(true, std::memory_order_release);
 // thread B:   while (!ready.load(std::memory_order_acquire)) {}   use(data);   // guaranteed to see 42
 ```
+
 `volatile` in C++ is **not** for threads (it only stops the compiler from optimizing away accesses, e.g. memory-mapped hardware). Use `atomic`.
 
 **Lock-free programming** (HFT staple): single-producer/single-consumer (SPSC) ring buffer with two atomic indices (head, tail) and acquire/release — no locks, no syscalls, ~tens of ns. Use `alignas(64)` to place `head` and `tail` on separate cache lines.
@@ -1644,6 +1719,7 @@ int data; std::atomic<bool> ready{false};
 ### 15.3 False sharing & cache coherence
 
 CPU caches move data in **64-byte cache lines**. If two threads write different variables on the *same* line, the line ping-pongs between cores ("false sharing") and speed collapses.
+
 ```cpp
 struct alignas(64) PaddedCounter { std::atomic<long> v{0}; };   // each counter owns a full cache line
 // C++17: std::hardware_destructive_interference_size (<new>) gives the portable constant
@@ -1657,16 +1733,20 @@ Prefer tasks over raw threads (`std::async(std::launch::async, f)` or a pool); p
 ## 16. Under the Hood
 
 ### 16.1 From C++ to assembly — see it yourself
+
 ```cpp
 int square(int x) { return x * x; }
 ```
+
 `g++ -O2 -S` (x86-64) →
+
 ```asm
 square(int):
     mov  eax, edi        ; argument arrives in register edi
     imul eax, edi        ; multiply
     ret                  ; result returned in eax
 ```
+
 Use **Compiler Explorer (godbolt.org)** daily: paste code, see assembly, compare `-O0/-O2/-O3`, GCC vs Clang. Learn to read basic x86-64: registers (`rax, rbx, rcx, rdx, rsi, rdi, rsp, rbp, r8–r15`), `mov, lea, add, sub, imul, cmp, jmp/jcc, call, ret, push, pop`, SSE/AVX vector ops (`vaddps`, `vmovups`).
 
 ### 16.2 Calling convention (System V AMD64 ABI)
@@ -1704,6 +1784,7 @@ Approximate latencies (modern x86): register ≈ 0.3 ns · **L1 ≈ 1 ns (32 KB)
 | Iterator invalidation | pointer into freed buffer | ASan, debug-mode STL (`-D_GLIBCXX_DEBUG`) |
 
 ---
+
 ## 17. DSA with C++
 
 ### 17.1 Complexity in one page
@@ -1741,6 +1822,7 @@ Rule of thumb for contests/interviews: ~10⁸ simple operations per second → i
 ### 17.3 Core patterns with short, correct code
 
 **Binary search on sorted data / on the answer**
+
 ```cpp
 int lo = 0, hi = n - 1;                       // classic: find x in sorted a[]
 while (lo <= hi) { int mid = lo + (hi - lo) / 2;      // (lo+hi)/2 can overflow!
@@ -1749,39 +1831,51 @@ return -1;
 // "binary search on answer": smallest X where ok(X) is true (monotone predicate)
 long long L = 0, H = 1e18; while (L < H) { auto M = L + (H - L) / 2; ok(M) ? H = M : L = M + 1; }
 ```
+
 **Two pointers / sliding window** (O(n)): longest substring without repeating chars
+
 ```cpp
 int longest(const std::string& s) { std::array<int,256> last; last.fill(-1);
     int best = 0, l = 0;
     for (int r = 0; r < (int)s.size(); ++r) { l = std::max(l, last[(unsigned char)s[r]] + 1); last[(unsigned char)s[r]] = r; best = std::max(best, r - l + 1); }
     return best; }
 ```
+
 **Hashing for pair-sum** (two-sum, O(n))
+
 ```cpp
 std::unordered_map<int,int> seen;                 // value -> index
 for (int i = 0; i < n; ++i) { if (auto it = seen.find(target - a[i]); it != seen.end()) return {it->second, i}; seen[a[i]] = i; }
 ```
+
 **Monotonic stack** (next greater element, O(n))
+
 ```cpp
 std::vector<int> nge(n, -1); std::stack<int> st;               // stack holds indices with decreasing values
 for (int i = 0; i < n; ++i) { while (!st.empty() && a[st.top()] < a[i]) { nge[st.top()] = a[i]; st.pop(); } st.push(i); }
 ```
+
 **Linked list** (reverse) — know pointer manipulation cold
+
 ```cpp
 struct Node { int val; Node* next; };
 Node* reverse(Node* head) { Node *prev = nullptr; while (head) { Node* nx = head->next; head->next = prev; prev = head; head = nx; } return prev; }
 // Floyd cycle detection: slow=slow->next; fast=fast->next->next; if slow==fast → cycle.
 ```
+
 **Binary tree** (recursion = implicit stack)
+
 ```cpp
 struct T { int v; T *l = nullptr, *r = nullptr; };
 int height(T* t) { return t ? 1 + std::max(height(t->l), height(t->r)) : 0; }
 void inorder(T* t, std::vector<int>& out) { if (!t) return; inorder(t->l, out); out.push_back(t->v); inorder(t->r, out); }   // sorted for a BST
 // level order: queue<T*>; push root; pop → push children.   BST insert/search: go left if smaller, right if larger.
 ```
+
 Tree traversals: pre-order (root,L,R), in-order (L,root,R), post-order (L,R,root), level-order (BFS).
 
 **Graphs** — adjacency list `std::vector<std::vector<int>> g(n);`
+
 ```cpp
 // BFS: shortest path in an UNWEIGHTED graph, O(V+E)
 std::vector<int> dist(n, -1); std::queue<int> q; dist[s] = 0; q.push(s);
@@ -1793,22 +1887,28 @@ std::vector<long long> d(n, LLONG_MAX); d[s] = 0; pq.push({0, s});
 while (!pq.empty()) { auto [du, u] = pq.top(); pq.pop(); if (du > d[u]) continue;       // skip stale entries
     for (auto [v, w] : adj[u]) if (d[u] + w < d[v]) { d[v] = d[u] + w; pq.push({d[v], v}); } }
 ```
+
 Also know: Bellman-Ford (negative edges), Floyd–Warshall (all pairs O(V³)), Kruskal/Prim (MST), Union-Find (DSU), topological sort (Kahn), Tarjan SCC.
 
 **Union-Find** (near O(1))
+
 ```cpp
 struct DSU { std::vector<int> p; DSU(int n) : p(n) { std::iota(p.begin(), p.end(), 0); }
   int find(int x) { return p[x] == x ? x : p[x] = find(p[x]); }              // path compression
   bool unite(int a, int b) { a = find(a); b = find(b); if (a == b) return false; p[a] = b; return true; } };
 ```
+
 **Dynamic programming** = recursion + remembering results. Steps: define state → recurrence → base case → order → (optimize space).
+
 ```cpp
 // 0/1 knapsack, O(n·W) time, O(W) space
 std::vector<int> dp(W + 1, 0);
 for (int i = 0; i < n; ++i) for (int w = W; w >= wt[i]; --w) dp[w] = std::max(dp[w], dp[w - wt[i]] + val[i]);   // w descending: each item used once
 // Longest common subsequence: dp[i][j] = a[i-1]==b[j-1] ? dp[i-1][j-1]+1 : max(dp[i-1][j], dp[i][j-1]);
 ```
+
 **Backtracking** (try → recurse → undo): subsets, permutations, N-Queens.
+
 ```cpp
 void subsets(int i, std::vector<int>& cur, const std::vector<int>& a, std::vector<std::vector<int>>& out) {
     if (i == (int)a.size()) { out.push_back(cur); return; }
@@ -1816,6 +1916,7 @@ void subsets(int i, std::vector<int>& cur, const std::vector<int>& a, std::vecto
     cur.push_back(a[i]); subsets(i + 1, cur, a, out); cur.pop_back();   // take a[i], then UNDO
 }
 ```
+
 **Heap/top-k:** keep a min-heap of size k → O(n log k). **Fenwick tree / segment tree** for prefix-sum/range queries with updates in O(log n). **Trie** for prefix lookups. **KMP / Z / rolling hash** for string matching. **Sieve of Eratosthenes** for primes in O(n log log n). **Fast exponentiation** `pow_mod` in O(log e). **Sorting** know merge sort (stable, O(n log n), extra O(n)), quick sort (average n log n, worst n²; in-place), heap sort (in-place n log n), counting/radix sort (O(n+k)).
 
 ### 17.4 How to practise DSA (a plan that works)
@@ -1826,6 +1927,7 @@ void subsets(int i, std::vector<int>& cur, const std::vector<int>& a, std::vecto
 Books: *Introduction to Algorithms* (CLRS), *Competitive Programmer's Handbook* (free), *Algorithms* (Sedgewick), *Elements of Programming Interviews*.
 
 ---
+
 ## 18. Elite C++ / HFT / Quant Engineering
 
 ### 18.1 What "low latency" really means
@@ -1885,6 +1987,7 @@ public:
         return true; }
 };
 ```
+
 Why it works: each index is written by exactly one thread; `release` on the store guarantees the slot is fully written before the other side sees the new index; `acquire` on the load guarantees the reader sees that data. No locks, no allocation, no syscall.
 
 ### 18.4 What quant developers also need
@@ -1912,6 +2015,7 @@ Why it works: each index is written by exactly one thread; `release` on the stor
 Read: *C++ Primer*, *Effective Modern C++*, *Effective C++* & *More Effective C++* (Meyers), *A Tour of C++* (Stroustrup), *C++ Concurrency in Action* (Williams), *The C++ Standard Library* (Josuttis), *C++ Templates: The Complete Guide* (Vandevoorde et al.), *Optimized C++* (Kurt Guntheroth), *Computer Systems: A Programmer's Perspective*, *What Every Programmer Should Know About Memory* (Drepper), Agner Fog's optimization manuals, CppCon talks (Chandler Carruth, Carl Cook "When a Microsecond Is an Eternity", Fedor Pikus, Herb Sutter), Jonathan Müller's blog, and the *C++ Core Guidelines*.
 
 ---
+
 ## 19. Every Keyword — What It Does and *Why*
 
 | Keyword | What it does | Why it exists / when to use |
@@ -2025,6 +2129,3 @@ Read: *C++ Primer*, *Effective Modern C++*, *Effective C++* & *More Effective C+
 
 ---
 **Happy coding — and measure everything.** ⭐ If this helped you, star the repo and share it.
-#   D e e p - C p p  
- #   D e e p - C p p  
- 
